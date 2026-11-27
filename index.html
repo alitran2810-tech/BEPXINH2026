@@ -2169,6 +2169,40 @@
   display: none;
 }
 
+.ledger-table-wrap {
+  min-height: 220px;
+  max-height: calc(100vh - 225px);
+  overflow: auto;
+}
+
+.ledger-table-wrap thead {
+  z-index: 15;
+  position: sticky;
+  top: 0;
+}
+
+.ledger-table-wrap tfoot {
+  z-index: 15;
+  position: sticky;
+  bottom: 0;
+}
+
+.ledger-table-wrap thead th {
+  box-shadow: inset 0 -1px #cbd5e1;
+}
+
+.ledger-table-wrap tfoot td {
+  box-shadow: inset 0 1px #94a3b8;
+}
+
+.dark .ledger-table-wrap thead th {
+  box-shadow: inset 0 -1px #334155;
+}
+
+.dark .ledger-table-wrap tfoot td {
+  box-shadow: inset 0 1px #475569;
+}
+
 @media print {
   html, body, #root {
     color: #000 !important;
@@ -2198,9 +2232,10 @@
     display: none !important;
   }
 
-  .print-expand {
+  .print-expand, .ledger-table-wrap {
     border: 0 !important;
     height: auto !important;
+    min-height: 0 !important;
     max-height: none !important;
     overflow: visible !important;
   }
@@ -45240,36 +45275,33 @@ function computeCdspsReconcile(C, Ln, NKX, KH, NCC, cdspsRows, per, pullKhoToNk 
 		}
 	};
 }
-function computeWarehouseCdspsReconcile(C, P, Ln, CVp, vpProds, vpLines, vpddOpening, cdspsRows, cfgTk, per) {
-	const mainTk = String(cfgTk || "156").trim() || "156";
+function computeWarehouseCdspsReconcile(C, P, Ln, cdspsRows, per) {
 	const mainSum = computeTkSummary(false, C, P, Ln, per, "", false, false);
-	const vpSum = computeTkSummary(true, CVp, vpProds, vpLines, per, "", false, false, true);
-	const sumCdByPrefix = (prefix) => {
-		let dNo = 0, dCo = 0, pNo = 0, pCo = 0, cNo = 0, cCo = 0;
-		cdspsRows.forEach((r) => {
-			if (r.tk === prefix || r.tk.startsWith(prefix)) {
-				dNo += r.dNo;
-				dCo += r.dCo;
-				pNo += r.pNo;
-				pCo += r.pCo;
-				cNo += r.cNo;
-				cCo += r.cCo;
-			}
-		});
-		return {
-			cdOpenNet: dNo - dCo,
-			cdPsNo: pNo,
-			cdPsCo: pCo,
-			cdEndNet: cNo - cCo
-		};
+	let dNo = 0, dCo = 0, pNo = 0, pCo = 0, cNo = 0, cCo = 0;
+	const matchedTks = [];
+	cdspsRows.forEach((r) => {
+		const tk = String(r.tk || "").trim();
+		if (tk.startsWith("15")) {
+			dNo += r.dNo;
+			dCo += r.dCo;
+			pNo += r.pNo;
+			pCo += r.pCo;
+			cNo += r.cNo;
+			cCo += r.cCo;
+			if (r.hasAny) matchedTks.push(tk);
+		}
+	});
+	const cdMain = {
+		cdOpenNet: dNo - dCo,
+		cdPsNo: pNo,
+		cdPsCo: pCo,
+		cdEndNet: cNo - cCo
 	};
-	const cdMain = sumCdByPrefix(mainTk);
-	const cdVp = sumCdByPrefix("1368");
 	const mainYearOpenRaw = P.reduce((s, p) => s + Math.round(p.gt || 0), 0);
-	const vpYearOpenRaw = Object.values(vpddOpening).reduce((s, v) => s + Math.round(v?.gt || 0), 0);
 	const mainItem = {
-		tk: mainTk,
-		label: `Kho chính (TK ${mainTk})`,
+		tk: "15*",
+		matchedTks,
+		label: "Kho (TK Đầu 15)",
 		khoOpen: mainSum.T.dG,
 		khoIn: mainSum.T.nG,
 		khoOut: mainSum.T.xG,
@@ -45282,35 +45314,17 @@ function computeWarehouseCdspsReconcile(C, P, Ln, CVp, vpProds, vpLines, vpddOpe
 		hasMismatch: mainSum.T.dG !== cdMain.cdOpenNet || mainSum.T.nG !== cdMain.cdPsNo || mainSum.T.xG !== cdMain.cdPsCo || mainSum.T.cG !== cdMain.cdEndNet,
 		yearOpenRaw: mainYearOpenRaw
 	};
-	const vpItem = {
-		tk: "1368",
-		label: "Kho VPĐD (TK 1368)",
-		khoOpen: vpSum.T.dG,
-		khoIn: vpSum.T.nG,
-		khoOut: vpSum.T.xG,
-		khoEnd: vpSum.T.cG,
-		...cdVp,
-		diffOpen: vpSum.T.dG - cdVp.cdOpenNet,
-		diffIn: vpSum.T.nG - cdVp.cdPsNo,
-		diffOut: vpSum.T.xG - cdVp.cdPsCo,
-		diffEnd: vpSum.T.cG - cdVp.cdEndNet,
-		hasMismatch: vpSum.T.dG !== cdVp.cdOpenNet || vpSum.T.nG !== cdVp.cdPsNo || vpSum.T.xG !== cdVp.cdPsCo || vpSum.T.cG !== cdVp.cdEndNet,
-		yearOpenRaw: vpYearOpenRaw
-	};
-	const hasVpddData = vpYearOpenRaw !== 0 || vpSum.T.dG !== 0 || vpSum.T.nG !== 0 || vpSum.T.xG !== 0 || vpSum.T.cG !== 0 || cdVp.cdOpenNet !== 0 || cdVp.cdPsNo !== 0 || cdVp.cdPsCo !== 0 || cdVp.cdEndNet !== 0;
 	let unalignedLinesCount = 0;
 	const [a, b] = rangeOf(per);
 	Ln.forEach((l) => {
 		if (!l._m || l._m < a || l._m > b) return;
-		if (l.sn != null && !String(l.no || "").trim().startsWith(mainTk)) unalignedLinesCount++;
-		if (l.sx != null && !String(l.co || "").trim().startsWith(mainTk)) unalignedLinesCount++;
+		if (l.sn != null && !String(l.no || "").trim().startsWith("15")) unalignedLinesCount++;
+		if (l.sx != null && !String(l.co || "").trim().startsWith("15")) unalignedLinesCount++;
 	});
 	const periodExceedsCalcMonth = b > C.U;
 	return {
 		main: mainItem,
-		vpdd: vpItem,
-		hasMismatch: mainItem.hasMismatch || hasVpddData && vpItem.hasMismatch,
-		hasVpddData,
+		hasMismatch: mainItem.hasMismatch,
 		unalignedLinesCount,
 		periodExceedsCalcMonth
 	};
@@ -47641,7 +47655,7 @@ var ProductCatalogView = ({ curY, P, Ln, LnVPDD, onImportDm, onSaveDm, onDeleteD
 			]
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "overflow-x-auto rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
+			className: "ledger-table-wrap rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
 				className: "w-full border-collapse text-xs",
 				children: [
@@ -48100,7 +48114,7 @@ var PartnerCatalogView = ({ kind, curY, C, Ln, NKX, partners, pullKhoToNk, onImp
 			]
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "overflow-x-auto rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
+			className: "ledger-table-wrap rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
 				className: "w-full border-collapse text-xs",
 				children: [
@@ -48726,7 +48740,7 @@ var GeneralJournalView = ({ curY, CFG, nkRows, pullKhoToNk, whReconcile, onToggl
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CopyPlus, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Chép chứng từ Kho còn thiếu vào NKC tay" })]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: `font-medium ${whReconcile.hasMismatch ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}`,
-					children: whReconcile.hasMismatch ? `Kho (${whReconcile.main.tk}) lệch CĐSPS: PS Nợ ${fmt(whReconcile.main.diffIn) || 0} / PS Có ${fmt(whReconcile.main.diffOut) || 0} / ĐK ${fmt(whReconcile.main.diffOpen) || 0}` : `✔ Kho (${whReconcile.main.tk}) khớp 100% với Bảng CĐSPS`
+					children: whReconcile.hasMismatch ? `Kho lệch CĐSPS (TK Đầu 15): PS Nợ ${fmt(whReconcile.main.diffIn) || 0} / PS Có ${fmt(whReconcile.main.diffOut) || 0} / ĐK ${fmt(whReconcile.main.diffOpen) || 0}` : `✔ Kho khớp 100% với Bảng CĐSPS (Đầu 15${whReconcile.main.matchedTks.length ? `: ${whReconcile.main.matchedTks.join(", ")}` : ""})`
 				})]
 			})]
 		}),
@@ -48851,12 +48865,12 @@ var GeneralJournalView = ({ curY, CFG, nkRows, pullKhoToNk, whReconcile, onToggl
 			]
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "overflow-x-auto rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
+			className: "ledger-table-wrap rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
 				className: "w-full border-collapse text-xs",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
-						className: "bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200",
+						className: "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
 								className: "border-b border-r border-slate-200 dark:border-slate-700 px-2 py-2 text-left font-semibold whitespace-nowrap",
@@ -50009,7 +50023,7 @@ var InventorySummaryView = ({ isVpdd, curY, CFG, C, prodsSrc, linesSrc, onImport
 			children: isVpdd ? `TỔNG HỢP TỒN KHO VPĐD (TK 1368) — ${per.t.toUpperCase()} ${per.t === "Năm" ? "" : `${per.k}/`}${C.Y}` : `TỔNG HỢP NHẬP - XUẤT - TỒN KHO — ${per.t.toUpperCase()} ${per.t === "Năm" ? "" : `${per.k}/`}${C.Y}`
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "overflow-x-auto rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
+			className: "ledger-table-wrap rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
 				className: "w-full border-collapse text-xs",
 				children: [
@@ -50312,7 +50326,7 @@ var TabNav = ({ activeTab, onSelectTab }) => {
 	});
 };
 // src/components/TrialBalanceView.tsx
-var TrialBalanceView = ({ curY, CFG, C, P, Ln, CVp, vpProds, vpLines, vpddOpening, NKX, KH, NCC, nkRows, tkOpening, pullKhoToNk, onImportCdsps, onSaveTkOpening, onDeleteTkOpening, onSyncWhOpening, onCopyKhoToManual, onTogglePullKhoToNk }) => {
+var TrialBalanceView = ({ curY, CFG, C, P, Ln, NKX, KH, NCC, nkRows, tkOpening, pullKhoToNk, onImportCdsps, onSaveTkOpening, onDeleteTkOpening, onSyncWhOpening, onCopyKhoToManual, onTogglePullKhoToNk }) => {
 	const fileRef = (0, import_react.useRef)(null);
 	const [cir, setCir] = (0, import_react.useState)("TT99");
 	const [per, setPer] = (0, import_react.useState)({
@@ -50345,19 +50359,14 @@ var TrialBalanceView = ({ curY, CFG, C, P, Ln, CVp, vpProds, vpLines, vpddOpenin
 		curY,
 		per
 	]);
-	const whReconcile = (0, import_react.useMemo)(() => computeWarehouseCdspsReconcile(C, P, Ln, CVp, vpProds, vpLines, vpddOpening, rows, CFG.tk, {
+	const whReconcile = (0, import_react.useMemo)(() => computeWarehouseCdspsReconcile(C, P, Ln, rows, {
 		...per,
 		y: curY
 	}), [
 		C,
 		P,
 		Ln,
-		CVp,
-		vpProds,
-		vpLines,
-		vpddOpening,
 		rows,
-		CFG.tk,
 		per,
 		curY
 	]);
@@ -51384,13 +51393,13 @@ var TrialBalanceView = ({ curY, CFG, C, P, Ln, CVp, vpProds, vpLines, vpddOpenin
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "flex items-center gap-1.5 font-bold text-slate-900 dark:text-slate-100",
 							children: [whReconcile.hasMismatch ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TriangleAlert, { className: "h-4 w-4 text-amber-600" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "h-4 w-4 text-emerald-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-								"Đối chiếu Kho ↔ Bảng CĐSPS (",
+								"Đối chiếu Kho ↔ Bảng CĐSPS - TK Đầu 15 (",
 								periodLabel(per, curY),
 								")"
 							] })]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "flex flex-wrap items-center gap-1.5",
-							children: [(whReconcile.main.diffOpen !== 0 || whReconcile.hasVpddData && whReconcile.vpdd.diffOpen !== 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							children: [whReconcile.main.diffOpen !== 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
 								onClick: onSyncWhOpening,
 								className: "inline-flex h-7 items-center gap-1 rounded bg-teal-700 px-2 text-[11px] font-semibold text-white hover:bg-teal-800",
@@ -51417,7 +51426,7 @@ var TrialBalanceView = ({ curY, CFG, C, P, Ln, CVp, vpProds, vpLines, vpddOpenin
 								children: [
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
 										className: "py-0.5 text-left font-medium",
-										children: "Kho / TK"
+										children: "Nguồn đối chiếu"
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
 										className: "py-0.5 text-right font-medium",
@@ -51436,81 +51445,81 @@ var TrialBalanceView = ({ curY, CFG, C, P, Ln, CVp, vpProds, vpLines, vpddOpenin
 										children: "Cuối kỳ"
 									})
 								]
-							}) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: [whReconcile.main, ...whReconcile.hasVpddData ? [whReconcile.vpdd] : []].map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
+							}) }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tbody", { children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", {
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "py-0.5 font-medium",
-										children: [item.label, " (Kho)"]
+										children: "Tổng hợp Tồn kho"
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "py-0.5 text-right font-num",
-										children: fmt(item.khoOpen) || 0
+										children: fmt(whReconcile.main.khoOpen) || 0
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "py-0.5 text-right font-num",
-										children: fmt(item.khoIn) || 0
+										children: fmt(whReconcile.main.khoIn) || 0
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "py-0.5 text-right font-num",
-										children: fmt(item.khoOut) || 0
+										children: fmt(whReconcile.main.khoOut) || 0
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "py-0.5 text-right font-num font-semibold",
-										children: fmt(item.khoEnd) || 0
+										children: fmt(whReconcile.main.khoEnd) || 0
 									})
 								] }),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", {
 										className: "py-0.5 text-slate-600 dark:text-slate-400",
 										children: [
-											"TK ",
-											item.tk,
-											" trên CĐSPS"
+											"CĐSPS (TK Đầu 15",
+											whReconcile.main.matchedTks.length > 0 ? `: ${whReconcile.main.matchedTks.join(", ")}` : "",
+											")"
 										]
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "py-0.5 text-right font-num",
-										children: fmt(item.cdOpenNet) || 0
+										children: fmt(whReconcile.main.cdOpenNet) || 0
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "py-0.5 text-right font-num",
-										children: fmt(item.cdPsNo) || 0
+										children: fmt(whReconcile.main.cdPsNo) || 0
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "py-0.5 text-right font-num",
-										children: fmt(item.cdPsCo) || 0
+										children: fmt(whReconcile.main.cdPsCo) || 0
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 										className: "py-0.5 text-right font-num font-semibold",
-										children: fmt(item.cdEndNet) || 0
+										children: fmt(whReconcile.main.cdEndNet) || 0
 									})
 								] }),
-								item.hasMismatch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
+								whReconcile.main.hasMismatch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
 									className: "text-rose-700 dark:text-rose-400 font-semibold",
 									children: [
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 											className: "pb-1",
-											children: "Chênh lệch (Kho - CĐSPS)"
+											children: "Chênh lệch (Kho - CĐSPS Đầu 15)"
 										}),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 											className: "pb-1 text-right font-num",
-											children: fmt(item.diffOpen) || 0
+											children: fmt(whReconcile.main.diffOpen) || 0
 										}),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 											className: "pb-1 text-right font-num",
-											children: fmt(item.diffIn) || 0
+											children: fmt(whReconcile.main.diffIn) || 0
 										}),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 											className: "pb-1 text-right font-num",
-											children: fmt(item.diffOut) || 0
+											children: fmt(whReconcile.main.diffOut) || 0
 										}),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 											className: "pb-1 text-right font-num",
-											children: fmt(item.diffEnd) || 0
+											children: fmt(whReconcile.main.diffEnd) || 0
 										})
 									]
 								})
-							] }, item.tk)) })]
+							] })]
 						})
 					}),
 					whReconcile.unalignedLinesCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -51518,9 +51527,7 @@ var TrialBalanceView = ({ curY, CFG, C, P, Ln, CVp, vpProds, vpLines, vpddOpenin
 						children: [
 							"Lưu ý: Có ",
 							whReconcile.unalignedLinesCount,
-							" dòng ở tab Xuất Nhập kho có TK Nợ (khi nhập) hoặc TK Có (khi xuất) khác ",
-							CFG.tk,
-							"."
+							" dòng ở tab Xuất Nhập kho có TK Nợ (khi nhập) hoặc TK Có (khi xuất) không thuộc Đầu 15."
 						]
 					}),
 					whReconcile.periodExceedsCalcMonth && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -51557,7 +51564,7 @@ var TrialBalanceView = ({ curY, CFG, C, P, Ln, CVp, vpProds, vpLines, vpddOpenin
 			})]
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "overflow-x-auto rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
+			className: "ledger-table-wrap rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
 				className: "w-full border-collapse text-xs",
 				children: [
@@ -51621,7 +51628,7 @@ var TrialBalanceView = ({ curY, CFG, C, P, Ln, CVp, vpProds, vpLines, vpddOpenin
 					})] }),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: filteredRows.map((r) => {
 						const isSel = selTk === r.tk;
-						const isWh = r.tk === CFG.tk || r.tk === "1368";
+						const isWh = String(r.tk || "").trim().startsWith("15");
 						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
 							onClick: () => setSelTk(r.tk),
 							onDoubleClick: () => startEditRow(r.tk, r.ten, r.dNo, r.dCo),
@@ -52516,7 +52523,7 @@ var WarehouseLinesView = ({ isVpdd, curY, C, linesSrc, P, initialSearch = "", on
 			})]
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "noprint-pv overflow-x-auto rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
+			className: "noprint-pv ledger-table-wrap rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
 				className: "w-full border-collapse text-xs",
 				children: [
@@ -53478,24 +53485,17 @@ function useAccountingStore() {
 		pullKhoToNk
 	]);
 	const syncWarehouseOpeningToCdsps = (0, import_react.useCallback)(() => {
-		const mainTk = String(CFG.tk || "156").trim() || "156";
+		const rawTk = String(CFG.tk || "156").trim();
+		const targetTk = rawTk.startsWith("15") ? rawTk : "156";
 		const mainVal = currentData.P.reduce((s, p) => s + Math.round(p.gt || 0), 0);
-		const vpVal = Object.values(currentData.vpddOpening).reduce((s, v) => s + Math.round(v?.gt || 0), 0);
 		updateCurrentYear((d) => {
 			const next = d.tkOpening.filter((o) => {
-				const tk = String(o.tk || "").trim();
-				return tk !== mainTk && (vpVal === 0 || tk !== "1368");
+				return !String(o.tk || "").trim().startsWith("15");
 			});
-			next.push({
-				tk: mainTk,
-				ten: mainTk === "156" ? "Hàng hóa" : `Kho chính (${mainTk})`,
+			if (mainVal !== 0) next.push({
+				tk: targetTk,
+				ten: targetTk === "156" ? "Hàng hóa" : `Hàng tồn kho (${targetTk})`,
 				no: mainVal,
-				co: 0
-			});
-			if (vpVal !== 0 || d.tkOpening.some((o) => o.tk === "1368")) next.push({
-				tk: "1368",
-				ten: "Phải thu nội bộ khác (Kho VPĐD)",
-				no: vpVal,
 				co: 0
 			});
 			return {
@@ -53503,11 +53503,10 @@ function useAccountingStore() {
 				tkOpening: next
 			};
 		});
-		setStatus(`Đã đồng bộ số dư đầu kỳ Kho (${mainTk}${vpVal ? " & 1368" : ""}) sang Bảng CĐSPS.`);
+		setStatus(`Đã đồng bộ số dư đầu kỳ Kho (TK ${targetTk} - Đầu 15) sang Bảng CĐSPS.`);
 	}, [
 		CFG.tk,
 		currentData.P,
-		currentData.vpddOpening,
 		updateCurrentYear,
 		setStatus
 	]);
@@ -53872,19 +53871,14 @@ function App() {
 			k: 1
 		};
 		const cd = buildCdsps("TT99", nkRows, currentData.tkOpening, curY, yearPer);
-		return computeWarehouseCdspsReconcile(C, currentData.P, currentData.Ln, CVp, vpProds, vpLines, currentData.vpddOpening, cd.rows, CFG.tk, yearPer);
+		return computeWarehouseCdspsReconcile(C, currentData.P, currentData.Ln, cd.rows, yearPer);
 	}, [
 		nkRows,
 		currentData.tkOpening,
 		currentData.P,
 		currentData.Ln,
-		currentData.vpddOpening,
 		curY,
-		C,
-		CVp,
-		vpProds,
-		vpLines,
-		CFG.tk
+		C
 	]);
 	const handleExportAllExcel = () => {
 		exportAllTabsXlsx({
@@ -54433,10 +54427,6 @@ function App() {
 						C,
 						P: currentData.P,
 						Ln: currentData.Ln,
-						CVp,
-						vpProds,
-						vpLines,
-						vpddOpening: currentData.vpddOpening,
 						NKX: currentData.NKX,
 						KH: currentData.KH,
 						NCC: currentData.NCC,
