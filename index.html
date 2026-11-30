@@ -1796,13 +1796,12 @@
     filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
   }
 
-  .backdrop-blur-\[1px\] {
-    --tw-backdrop-blur: blur(1px);
-    -webkit-backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
-    backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
+  .filter\! {
+    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, ) !important;
   }
 
-  .backdrop-filter {
+  .backdrop-blur-\[1px\] {
+    --tw-backdrop-blur: blur(1px);
     -webkit-backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
     backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
   }
@@ -78112,6 +78111,83 @@ function __PRIVATE_normalizeCollectionPath(e) {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
+/**
+* @beta
+* @internal
+*
+* The RealtimePipeline class provides a flexible and expressive framework for building complex data
+* transformation and query pipelines that can be used with Firestore's real-time and offline capabilities.
+*
+* A RealtimePipeline takes data sources, such as Firestore collections or collection groups, and applies
+* a series of stages that are chained together. Each stage takes the output from the previous stage
+* (or the data source) and produces an output for the next stage (or as the final output of the
+* pipeline).
+*
+* Expressions can be used within each stage to filter and transform data through the stage.
+*
+* NOTE: Both the initial and subsequent snapshots for RealtimePipeline take the consideration of the SDK's cache.
+* They might include results that have not been synchronized with the server yet, and wait for subsequent snapshots
+* to reflect the latest server state, this is the same as classic Firestore {@link Query}.
+* This behavior is different from the {@link Pipeline} class, which does not take the consideration of the SDK's cache.
+*
+* Usage Examples:
+*
+* ```typescript
+* const db: Firestore; // Assumes a valid firestore instance.
+*
+* // Example 1: Listen to books published after 1980
+* const unsubscribe = onRealtimePipelineSnapshot(db.realtimePipeline()
+*     .collection("books")
+*     .where(field("published").gt(1980)),
+*     (snapshot) => {
+*       // Handle the snapshot
+*     }
+* );
+* ```
+*/
+var __PRIVATE_RealtimePipeline = class __PRIVATE_RealtimePipeline {
+	/**
+	* @internal
+	* @private
+	* @param _db
+	* @param userDataReader
+	* @param _userDataWriter
+	* @param _documentReferenceFactory
+	* @param stages
+	*/
+	constructor(e, t, n, r) {
+		this._db = e, this.userDataReader = t, this._userDataWriter = n, this.stages = r;
+	}
+	/**
+	* Reads user data for each expression in the expressionMap.
+	* @param name Name of the calling function. Used for error messages when invalid user data is encountered.
+	* @param expressionMap
+	* @return the expressionMap argument.
+	* @private
+	* @internal
+	*/ Ci(e, t) {
+		const n = this.userDataReader.createContext(3, e);
+		return __PRIVATE_isUserData(t) ? t._readUserData(n) : Array.isArray(t) ? t.forEach(((e) => e._readUserData(n))) : t.forEach(((e) => e._readUserData(n))), t;
+	}
+	where(e) {
+		const t = this.stages.map(((e) => e));
+		return this.Ci("where", e), t.push(new f(e, {})), new __PRIVATE_RealtimePipeline(this._db, this.userDataReader, this._userDataWriter, t);
+	}
+	limit(e) {
+		const t = this.stages.map(((e) => e));
+		return t.push(new x(e, {})), new __PRIVATE_RealtimePipeline(this._db, this.userDataReader, this._userDataWriter, t);
+	}
+	sort(e, ...t) {
+		const n = this.stages.map(((e) => e));
+		return "orderings" in e ? n.push(new M(this.Ci("sort", e.orderings), {})) : n.push(new M(this.Ci("sort", [e, ...t]), {})), new __PRIVATE_RealtimePipeline(this._db, this.userDataReader, this._userDataWriter, n);
+	}
+	/**
+	* @internal
+	* @private
+	*/ Fi(e) {
+		return { pipeline: { stages: this.stages.map(((t) => t._toProto(e))) } };
+	}
+};
 // Copyright 2024 Google LLC* @license
 var CorePipeline = class {
 	constructor(e, t, n) {
@@ -79586,6 +79662,24 @@ function __PRIVATE_canonifyTargetOrPipeline(e) {
 }
 function __PRIVATE_targetOrPipelineEqual(e, t) {
 	return e instanceof CorePipeline && t instanceof CorePipeline ? __PRIVATE_pipelineEq(e, t) : !(e instanceof CorePipeline && !(t instanceof CorePipeline) || !(e instanceof CorePipeline) && t instanceof CorePipeline) && __PRIVATE_targetEquals(e, t);
+}
+function __PRIVATE_toCorePipeline(e, t) {
+	const n = function __PRIVATE_rewriteStages(e) {
+		let t = false;
+		const n = [];
+		for (const r of e) if (r instanceof M) if (t = true, r.orderings.some(((e) => e.expr instanceof Field && e.expr.fieldName === Fe))) n.push(r);
+		else {
+			const e = r.orderings.map(((e) => e));
+			e.push(l(Fe).ascending()), n.push(new M(e, {}));
+		}
+		else r instanceof x ? (t || (n.push(new M([l(Fe).ascending()], {})), t = true), n.push(r)) : n.push(r);
+		return t || n.push(new M([l(Fe).ascending()], {})), n;
+	}(e.stages);
+	if (e.userDataReader) {
+		const t = e.userDataReader.createContext(3, "toCorePipeline");
+		n.forEach(((e) => e._readUserData(t)));
+	}
+	return new CorePipeline(e.userDataReader.serializer, n, t);
 }
 /**
 * @license
@@ -84032,6 +84126,21 @@ function __PRIVATE_firestoreClientGetDocumentViaSnapshotListener(e, t, n = {}) {
 		return __PRIVATE_eventManagerListen(e, _);
 	}(await __PRIVATE_getEventManager(e), e.asyncQueue, t, n, r))), r.promise;
 }
+function __PRIVATE_firestoreClientGetDocumentsViaSnapshotListener(e, t, n = {}) {
+	const r = new __PRIVATE_Deferred();
+	return e.asyncQueue.enqueueAndForget((async () => function __PRIVATE_executeQueryViaSnapshotListener(e, t, n, r, i) {
+		const s = new __PRIVATE_AsyncObserver({
+			next: (n) => {
+				s.Bu(), t.enqueueAndForget((() => __PRIVATE_eventManagerUnlisten(e, _))), n.fromCache && "server" === r.source ? i.reject(new J(K.UNAVAILABLE, "Failed to get documents from server. (However, these documents may exist in the local cache. Run again without setting source to \"server\" to retrieve the cached documents.)")) : i.resolve(n);
+			},
+			error: (e) => i.reject(e)
+		}), _ = new __PRIVATE_QueryListener(n instanceof __PRIVATE_RealtimePipeline ? __PRIVATE_toCorePipeline(n) : n, s, {
+			includeMetadataChanges: true,
+			waitForSyncWhenOnline: true
+		});
+		return __PRIVATE_eventManagerListen(e, _);
+	}(await __PRIVATE_getEventManager(e), e.asyncQueue, t, n, r))), r.promise;
+}
 function __PRIVATE_firestoreClientWrite(e, t) {
 	const n = new __PRIVATE_Deferred();
 	return e.asyncQueue.enqueueAndForget((async () => __PRIVATE_syncEngineWrite(await __PRIVATE_getSyncEngine(e), t, n))), n.promise;
@@ -85251,6 +85360,16 @@ function __PRIVATE_validateReference(e, t) {
 	const t = ua(e.firestore, fa);
 	return __PRIVATE_firestoreClientGetDocumentViaSnapshotListener(ha(t), e._key, { source: "server" }).then(((n) => __PRIVATE_convertToDocSnapshot(t, e, n)));
 }
+/**
+* Executes the query and returns the results as a `QuerySnapshot` from the
+* server. Returns an error if the network is not available.
+*
+* @returns A `Promise` that resolves with the results of the query.
+*/ function getDocsFromServer(e) {
+	e = ua(e, Query);
+	const t = ua(e.firestore, fa), n = ha(t), r = new pa(t);
+	return __PRIVATE_firestoreClientGetDocumentsViaSnapshotListener(n, e._query, { source: "server" }).then(((n) => new QuerySnapshot(t, r, e, n)));
+}
 function onSnapshot(e, ...t) {
 	e = getModularInstance(e);
 	let n = {
@@ -85475,8 +85594,18 @@ async function testConnection() {
 testConnection();
 // src/firebase/accountingSync.ts
 var MY_CLIENT_ID = `${uid()}-${Math.random().toString(36).slice(2, 6)}`.slice(0, 64);
-var MAX_CHUNK_ITEMS = 350;
-var MAX_BATCH_OPS = 400;
+var MAX_CHUNK_ITEMS = 200;
+var MAX_CHUNK_BYTES = 4e5;
+var MAX_BATCH_OPS = 200;
+var MAX_BATCH_BYTES = 22e5;
+var utf8Encoder = new TextEncoder();
+function estimateJsonBytes(val) {
+	try {
+		return utf8Encoder.encode(JSON.stringify(val ?? {})).length;
+	} catch {
+		return 1024;
+	}
+}
 var CHUNK_BUCKETS = [
 	"P",
 	"KH",
@@ -85487,10 +85616,11 @@ var CHUNK_BUCKETS = [
 ];
 function createEmptyCloudMeta() {
 	return {
+		serverSynced: false,
 		workspaceExists: false,
-		yearCreatedAt: {},
+		existingYearIds: /* @__PURE__ */ new Set(),
+		existingChunkIds: /* @__PURE__ */ new Set(),
 		yearChunkCounts: {},
-		chunkCreatedAt: {},
 		lastWorkspaceSig: "",
 		lastYearSigs: {},
 		lastChunkSigs: {}
@@ -85509,12 +85639,17 @@ function nullableNum(val) {
 	const n = Number(val);
 	return Number.isFinite(n) ? n : null;
 }
+function isSafeMapKey(key) {
+	return Boolean(key) && !/^__.*__$/.test(key);
+}
 function stripUndefinedDeep(val) {
 	if (val === void 0) return void 0;
+	if (typeof val === "number") return Number.isFinite(val) ? val : null;
 	if (val === null || typeof val !== "object") return val;
 	if (Array.isArray(val)) return val.map((item) => stripUndefinedDeep(item)).filter((item) => item !== void 0);
 	const out = {};
 	for (const [k, v] of Object.entries(val)) {
+		if (!isSafeMapKey(k)) continue;
 		const cleaned = stripUndefinedDeep(v);
 		if (cleaned !== void 0) out[k] = cleaned;
 	}
@@ -85605,8 +85740,9 @@ function sanitizeTkOpening(t) {
 function sanitizeVpddOpening(map) {
 	const out = {};
 	for (const [ma, v] of Object.entries(map || {})) {
-		if (!ma || !v) continue;
-		out[clampStr(ma, 120)] = {
+		const cleanKey = clampStr(ma, 120);
+		if (!isSafeMapKey(cleanKey) || !v) continue;
+		out[cleanKey] = {
 			sl: finiteNum(v.sl, 0),
 			gt: finiteNum(v.gt, 0)
 		};
@@ -85616,9 +85752,10 @@ function sanitizeVpddOpening(map) {
 function sanitizeNkNotes(notes) {
 	const out = {};
 	for (const [k, v] of Object.entries(notes || {})) {
-		if (!k) continue;
+		const cleanKey = clampStr(k, 200);
+		if (!isSafeMapKey(cleanKey)) continue;
 		const cleaned = clampStr(v, 500);
-		if (cleaned) out[clampStr(k, 200)] = cleaned;
+		if (cleaned) out[cleanKey] = cleaned;
 	}
 	return out;
 }
@@ -85631,18 +85768,52 @@ function sliceBucketItems(bucket, data) {
 	else if (bucket === "LnVPDD") items = (data.LnVPDD || []).filter((x) => !x._auto).map((x) => sanitizeInvLine(x));
 	else if (bucket === "NKX") items = (data.NKX || []).map((x) => sanitizeNkExtra(x));
 	const slices = [];
-	for (let i = 0; i < items.length; i += MAX_CHUNK_ITEMS) slices.push(items.slice(i, i + MAX_CHUNK_ITEMS));
+	let curSlice = [];
+	let curBytes = 256;
+	for (const item of items) {
+		const itemBytes = estimateJsonBytes(item) + 16;
+		if (curSlice.length > 0 && (curSlice.length >= MAX_CHUNK_ITEMS || curBytes + itemBytes > MAX_CHUNK_BYTES)) {
+			slices.push(curSlice);
+			curSlice = [];
+			curBytes = 256;
+		}
+		curSlice.push(item);
+		curBytes += itemBytes;
+	}
+	if (curSlice.length > 0) slices.push(curSlice);
 	return slices;
 }
 function hasAnyYearPayload(d) {
 	if (!d) return false;
 	return Boolean(d.P && d.P.length || d.Ln && d.Ln.length || d.LnVPDD && d.LnVPDD.length || d.NKX && d.NKX.length || d.tkOpening && d.tkOpening.length || d.KH && d.KH.length || d.NCC && d.NCC.length || d.vpddOpening && Object.keys(d.vpddOpening).length || d.nkNotes && Object.keys(d.nkNotes).length);
 }
+function estimateOpBytes(op) {
+	if (op.type === "delete") return 256;
+	return estimateJsonBytes(op.data) + 512;
+}
+function splitOpsIntoBatches(ops) {
+	const batches = [];
+	let curBatch = [];
+	let curBytes = 0;
+	for (const op of ops) {
+		const opBytes = estimateOpBytes(op);
+		if (curBatch.length > 0 && (curBatch.length >= MAX_BATCH_OPS || curBytes + opBytes > MAX_BATCH_BYTES)) {
+			batches.push(curBatch);
+			curBatch = [];
+			curBytes = 0;
+		}
+		curBatch.push(op);
+		curBytes += opBytes;
+	}
+	if (curBatch.length > 0) batches.push(curBatch);
+	return batches;
+}
 async function flushOpsInBatches(ops) {
-	for (let i = 0; i < ops.length; i += MAX_BATCH_OPS) {
-		const slice = ops.slice(i, i + MAX_BATCH_OPS);
+	const batches = splitOpsIntoBatches(ops);
+	for (const slice of batches) {
 		const batch = writeBatch(db);
 		for (const op of slice) if (op.type === "delete") batch.delete(op.ref);
+		else if (op.type === "update" && op.data) batch.update(op.ref, op.data);
 		else if (op.data) batch.set(op.ref, op.data);
 		try {
 			await batch.commit();
@@ -85650,6 +85821,55 @@ async function flushOpsInBatches(ops) {
 			const firstPath = slice[0]?.path || "users";
 			handleFirestoreError(error, OperationType.WRITE, firstPath);
 		}
+	}
+}
+async function refreshServerExistenceMeta(uidStr, meta) {
+	const wsPath = `users/${uidStr}`;
+	try {
+		meta.workspaceExists = (await getDocFromServer(doc(db, "users", uidStr))).exists();
+	} catch (error) {
+		handleFirestoreError(error, OperationType.GET, wsPath);
+	}
+	const yearsPath = `users/${uidStr}/years`;
+	try {
+		const yearsSnap = await getDocsFromServer(query(collection(db, "users", uidStr, "years"), where("ownerId", "==", uidStr)));
+		const yIds = /* @__PURE__ */ new Set();
+		const countsMap = {};
+		yearsSnap.forEach((d) => {
+			yIds.add(d.id);
+			const raw = d.data().chunkCounts || {};
+			countsMap[d.id] = {
+				P: Number(raw.P) || 0,
+				KH: Number(raw.KH) || 0,
+				NCC: Number(raw.NCC) || 0,
+				Ln: Number(raw.Ln) || 0,
+				LnVPDD: Number(raw.LnVPDD) || 0,
+				NKX: Number(raw.NKX) || 0
+			};
+		});
+		meta.existingYearIds = yIds;
+		meta.yearChunkCounts = countsMap;
+	} catch (error) {
+		handleFirestoreError(error, OperationType.LIST, yearsPath);
+	}
+	const chunksPath = `users/${uidStr}/chunks`;
+	try {
+		const chunksSnap = await getDocsFromServer(query(collection(db, "users", uidStr, "chunks"), where("ownerId", "==", uidStr)));
+		const cIds = /* @__PURE__ */ new Set();
+		chunksSnap.forEach((d) => {
+			cIds.add(d.id);
+		});
+		meta.existingChunkIds = cIds;
+	} catch (error) {
+		handleFirestoreError(error, OperationType.LIST, chunksPath);
+	}
+	meta.serverSynced = true;
+}
+function wrapSnapshotError(err, op, path) {
+	try {
+		handleFirestoreError(err, op, path);
+	} catch (wrapped) {
+		return wrapped instanceof Error ? wrapped : new Error(String(wrapped));
 	}
 }
 function subscribeToCloudWorkspace(user, meta, onSnapshotReady, onError) {
@@ -85661,9 +85881,20 @@ function subscribeToCloudWorkspace(user, meta, onSnapshotReady, onError) {
 	let wsData = null;
 	let yearDocs = /* @__PURE__ */ new Map();
 	let chunkDocs = /* @__PURE__ */ new Map();
-	let anyPendingWrites = false;
-	const tryEmit = () => {
-		if (!hasWs || !hasYears || !hasChunks) return;
+	let wsPending = false;
+	let yearsPending = false;
+	let chunksPending = false;
+	let chunkGapTimer = null;
+	let disposed = false;
+	const clearChunkGapTimer = () => {
+		if (chunkGapTimer != null) {
+			window.clearTimeout(chunkGapTimer);
+			chunkGapTimer = null;
+		}
+	};
+	const emitSnapshot = (allowIncompleteChunks = false) => {
+		if (disposed || !hasWs || !hasYears || !hasChunks) return;
+		const anyPendingWrites = wsPending || yearsPending || chunksPending;
 		if (initialDelivered && anyPendingWrites) return;
 		const cfgRaw = wsData?.cfg || {};
 		const cfg = {
@@ -85677,11 +85908,12 @@ function subscribeToCloudWorkspace(user, meta, onSnapshotReady, onError) {
 		let latestClientId = String(wsData?.clientId || "");
 		let latestUpdatedAtMs = wsData?.updatedAt instanceof Timestamp ? wsData.updatedAt.toMillis() : 0;
 		const grouped = {};
+		const nextChunkIds = /* @__PURE__ */ new Set();
 		for (const [chunkId, c] of chunkDocs.entries()) {
+			nextChunkIds.add(chunkId);
 			const yId = String(c.yearId || "");
 			const bucket = String(c.bucket || "");
 			if (!yId || !CHUNK_BUCKETS.includes(bucket)) continue;
-			if (c.createdAt instanceof Timestamp) meta.chunkCreatedAt[chunkId] = c.createdAt;
 			if (c.updatedAt instanceof Timestamp) {
 				const ms = c.updatedAt.toMillis();
 				if (ms >= latestUpdatedAtMs) {
@@ -85702,16 +85934,31 @@ function subscribeToCloudWorkspace(user, meta, onSnapshotReady, onError) {
 				items: Array.isArray(c.items) ? c.items : []
 			});
 		}
+		let missingExpected = false;
 		for (const [yearId, yDoc] of yearDocs.entries()) {
 			const counts = yDoc.chunkCounts || {};
 			for (const bucket of CHUNK_BUCKETS) {
 				const expected = Number(counts[bucket]) || 0;
-				if ((grouped[yearId]?.[bucket]?.length || 0) < expected) return;
+				if ((grouped[yearId]?.[bucket]?.length || 0) < expected) {
+					missingExpected = true;
+					break;
+				}
 			}
+			if (missingExpected) break;
 		}
+		if (missingExpected && !allowIncompleteChunks) {
+			if (chunkGapTimer == null && !anyPendingWrites) chunkGapTimer = window.setTimeout(() => {
+				chunkGapTimer = null;
+				emitSnapshot(true);
+			}, 2500);
+			return;
+		}
+		clearChunkGapTimer();
+		meta.existingChunkIds = nextChunkIds;
+		const nextYearIds = /* @__PURE__ */ new Set();
 		const years = {};
 		for (const [yearId, yDoc] of yearDocs.entries()) {
-			if (yDoc.createdAt instanceof Timestamp) meta.yearCreatedAt[yearId] = yDoc.createdAt;
+			nextYearIds.add(yearId);
 			if (yDoc.updatedAt instanceof Timestamp) {
 				const ms = yDoc.updatedAt.toMillis();
 				if (ms >= latestUpdatedAtMs) {
@@ -85747,6 +85994,8 @@ function subscribeToCloudWorkspace(user, meta, onSnapshotReady, onError) {
 				up: yDoc.up != null ? Number(yDoc.up) : 12
 			};
 		}
+		meta.existingYearIds = nextYearIds;
+		if (!anyPendingWrites) meta.serverSynced = true;
 		const snapshot = {
 			exists: Boolean(wsData),
 			activeYear,
@@ -85763,60 +86012,60 @@ function subscribeToCloudWorkspace(user, meta, onSnapshotReady, onError) {
 	const wsPath = `users/${uidStr}`;
 	const unsubWs = onSnapshot(doc(db, "users", uidStr), (snap) => {
 		hasWs = true;
-		anyPendingWrites = snap.metadata.hasPendingWrites;
+		wsPending = snap.metadata.hasPendingWrites;
 		if (snap.exists()) {
-			const d = snap.data();
-			wsData = d;
+			wsData = snap.data();
 			meta.workspaceExists = true;
-			if (d.createdAt instanceof Timestamp) meta.workspaceCreatedAt = d.createdAt;
 		} else {
 			wsData = null;
 			meta.workspaceExists = false;
-			meta.workspaceCreatedAt = void 0;
 		}
-		tryEmit();
+		emitSnapshot(false);
 	}, (err) => {
-		onError(err);
-		handleFirestoreError(err, OperationType.GET, wsPath);
+		clearChunkGapTimer();
+		onError(wrapSnapshotError(err, OperationType.GET, wsPath));
 	});
 	const yearsPath = `users/${uidStr}/years`;
 	const unsubYears = onSnapshot(query(collection(db, "users", uidStr, "years"), where("ownerId", "==", uidStr)), (snap) => {
 		hasYears = true;
-		anyPendingWrites = snap.metadata.hasPendingWrites;
+		yearsPending = snap.metadata.hasPendingWrites;
 		const next = /* @__PURE__ */ new Map();
 		snap.forEach((d) => {
 			next.set(d.id, d.data());
 		});
 		yearDocs = next;
-		tryEmit();
+		emitSnapshot(false);
 	}, (err) => {
-		onError(err);
-		handleFirestoreError(err, OperationType.LIST, yearsPath);
+		clearChunkGapTimer();
+		onError(wrapSnapshotError(err, OperationType.LIST, yearsPath));
 	});
 	const chunksPath = `users/${uidStr}/chunks`;
 	const unsubChunks = onSnapshot(query(collection(db, "users", uidStr, "chunks"), where("ownerId", "==", uidStr)), (snap) => {
 		hasChunks = true;
-		anyPendingWrites = snap.metadata.hasPendingWrites;
+		chunksPending = snap.metadata.hasPendingWrites;
 		const next = /* @__PURE__ */ new Map();
 		snap.forEach((d) => {
 			next.set(d.id, d.data());
 		});
 		chunkDocs = next;
-		tryEmit();
+		emitSnapshot(false);
 	}, (err) => {
-		onError(err);
-		handleFirestoreError(err, OperationType.LIST, chunksPath);
+		clearChunkGapTimer();
+		onError(wrapSnapshotError(err, OperationType.LIST, chunksPath));
 	});
 	return () => {
+		disposed = true;
+		clearChunkGapTimer();
 		unsubWs();
 		unsubYears();
 		unsubChunks();
 	};
 }
 function primeCloudMetaSignatures(meta, activeYear, cfg, years) {
-	const yearIds = Object.keys(years).filter((y) => /^[0-9]{4}$/.test(y) && hasAnyYearPayload(years[y])).sort().slice(0, 50);
+	const yearIds = Object.keys(years).filter((y) => /^[0-9]{4}$/.test(y) && Number(y) >= 2e3 && Number(y) <= 2100 && hasAnyYearPayload(years[y])).sort().slice(0, 50);
+	const clampedActiveYear = Math.max(2e3, Math.min(2100, Math.round(finiteNum(activeYear, 2026))));
 	meta.lastWorkspaceSig = JSON.stringify({
-		activeYear,
+		activeYear: clampedActiveYear,
 		cfg: sanitizeCfgForCloud(cfg),
 		syncedYears: yearIds
 	});
@@ -85841,7 +86090,7 @@ function primeCloudMetaSignatures(meta, activeYear, cfg, years) {
 			});
 		}
 		nextYearSigs[yearId] = JSON.stringify({
-			up: Math.max(0, Math.min(12, Math.round(data.up ?? 12))),
+			up: Math.max(0, Math.min(12, Math.round(finiteNum(data.up, 12)))),
 			vpddOpening: sanitizeVpddOpening(data.vpddOpening),
 			tkOpening: (data.tkOpening || []).slice(0, 1e3).map(sanitizeTkOpening),
 			nkNotes: sanitizeNkNotes(data.nkNotes),
@@ -85851,13 +86100,14 @@ function primeCloudMetaSignatures(meta, activeYear, cfg, years) {
 	meta.lastYearSigs = nextYearSigs;
 	meta.lastChunkSigs = nextChunkSigs;
 }
-async function pushAccountingStateToCloud(user, meta, activeYear, cfg, years, forceFull = false) {
+async function runPushAttempt(user, meta, activeYear, cfg, years, forceFull) {
 	const uidStr = user.uid;
 	const emailStr = clampStr(user.email || "", 200);
 	const nameStr = clampStr(user.displayName || "", 200);
-	const yearIds = Object.keys(years).filter((y) => /^[0-9]{4}$/.test(y) && hasAnyYearPayload(years[y])).sort().slice(0, 50);
+	if (forceFull || !meta.serverSynced) await refreshServerExistenceMeta(uidStr, meta);
+	const yearIds = Object.keys(years).filter((y) => /^[0-9]{4}$/.test(y) && Number(y) >= 2e3 && Number(y) <= 2100 && hasAnyYearPayload(years[y])).sort().slice(0, 50);
 	const cleanCfg = sanitizeCfgForCloud(cfg);
-	const clampedActiveYear = Math.max(2e3, Math.min(2100, Math.round(activeYear) || 2026));
+	const clampedActiveYear = Math.max(2e3, Math.min(2100, Math.round(finiteNum(activeYear, 2026))));
 	const wsSig = JSON.stringify({
 		activeYear: clampedActiveYear,
 		cfg: cleanCfg,
@@ -85868,57 +86118,53 @@ async function pushAccountingStateToCloud(user, meta, activeYear, cfg, years, fo
 	const nextYearSigs = { ...meta.lastYearSigs };
 	const nextChunkSigs = { ...meta.lastChunkSigs };
 	const nextChunkCounts = { ...meta.yearChunkCounts };
+	const nextExistingYears = new Set(meta.existingYearIds);
+	const nextExistingChunks = new Set(meta.existingChunkIds);
+	let hasParentCreate = false;
 	const wsRef = doc(db, "users", uidStr);
 	if (forceFull || !meta.workspaceExists || wsSig !== meta.lastWorkspaceSig) {
-		const createdVal = meta.workspaceExists && meta.workspaceCreatedAt ? meta.workspaceCreatedAt : serverTimestamp();
-		priorityOps.push({
-			type: "set",
+		if (meta.workspaceExists) priorityOps.push({
+			type: "update",
 			ref: wsRef,
 			path: `users/${uidStr}`,
 			data: {
-				ownerId: uidStr,
 				email: emailStr,
 				displayName: nameStr,
 				activeYear: clampedActiveYear,
 				cfg: cleanCfg,
 				syncedYears: yearIds,
 				clientId: MY_CLIENT_ID,
-				createdAt: createdVal,
 				updatedAt: serverTimestamp()
 			}
 		});
-	}
-	const activeSet = new Set(yearIds);
-	for (const oldYearId of Object.keys(meta.yearCreatedAt)) if (!activeSet.has(oldYearId)) {
-		const oldCounts = meta.yearChunkCounts[oldYearId];
-		if (oldCounts) for (const bucket of CHUNK_BUCKETS) {
-			const n = oldCounts[bucket] || 0;
-			for (let i = 0; i < n; i++) {
-				const chunkId = `${oldYearId}_${bucket}_${i}`;
-				chunkOps.push({
-					type: "delete",
-					ref: doc(db, "users", uidStr, "chunks", chunkId),
-					path: `users/${uidStr}/chunks/${chunkId}`
-				});
-				delete nextChunkSigs[chunkId];
-				delete meta.chunkCreatedAt[chunkId];
-			}
+		else {
+			hasParentCreate = true;
+			priorityOps.push({
+				type: "set",
+				ref: wsRef,
+				path: `users/${uidStr}`,
+				data: {
+					ownerId: uidStr,
+					email: emailStr,
+					displayName: nameStr,
+					activeYear: clampedActiveYear,
+					cfg: cleanCfg,
+					syncedYears: yearIds,
+					clientId: MY_CLIENT_ID,
+					createdAt: serverTimestamp(),
+					updatedAt: serverTimestamp()
+				}
+			});
 		}
-		chunkOps.push({
-			type: "delete",
-			ref: doc(db, "users", uidStr, "years", oldYearId),
-			path: `users/${uidStr}/years/${oldYearId}`
-		});
-		delete nextYearSigs[oldYearId];
-		delete nextChunkCounts[oldYearId];
-		delete meta.yearCreatedAt[oldYearId];
 	}
+	const desiredChunkIds = /* @__PURE__ */ new Set();
+	const activeSet = new Set(yearIds);
 	for (const yearId of yearIds) {
 		const data = years[yearId];
 		const cleanVpdd = sanitizeVpddOpening(data.vpddOpening);
 		const cleanTk = (data.tkOpening || []).slice(0, 1e3).map(sanitizeTkOpening);
 		const cleanNotes = sanitizeNkNotes(data.nkNotes);
-		const cleanUp = Math.max(0, Math.min(12, Math.round(data.up ?? 12)));
+		const cleanUp = Math.max(0, Math.min(12, Math.round(finiteNum(data.up, 12))));
 		const counts = {
 			P: 0,
 			KH: 0,
@@ -85927,25 +86173,28 @@ async function pushAccountingStateToCloud(user, meta, activeYear, cfg, years, fo
 			LnVPDD: 0,
 			NKX: 0
 		};
-		const yearExists = Boolean(meta.yearCreatedAt[yearId]);
-		const oldCounts = meta.yearChunkCounts[yearId] || {
-			P: 0,
-			KH: 0,
-			NCC: 0,
-			Ln: 0,
-			LnVPDD: 0,
-			NKX: 0
-		};
+		const yearExists = meta.existingYearIds.has(yearId);
 		const pendingYearChunks = [];
 		for (const bucket of CHUNK_BUCKETS) {
 			const slices = sliceBucketItems(bucket, data);
 			counts[bucket] = slices.length;
 			slices.forEach((items, idx) => {
 				const chunkId = `${yearId}_${bucket}_${idx}`;
+				desiredChunkIds.add(chunkId);
 				const cSig = JSON.stringify(items);
-				if (forceFull || !meta.chunkCreatedAt[chunkId] || cSig !== meta.lastChunkSigs[chunkId]) {
-					const chunkCreated = meta.chunkCreatedAt[chunkId] ? meta.chunkCreatedAt[chunkId] : serverTimestamp();
-					pendingYearChunks.push({
+				const chunkExists = meta.existingChunkIds.has(chunkId);
+				if (forceFull || !chunkExists || cSig !== meta.lastChunkSigs[chunkId]) {
+					if (chunkExists) pendingYearChunks.push({
+						type: "update",
+						ref: doc(db, "users", uidStr, "chunks", chunkId),
+						path: `users/${uidStr}/chunks/${chunkId}`,
+						data: {
+							items,
+							clientId: MY_CLIENT_ID,
+							updatedAt: serverTimestamp()
+						}
+					});
+					else pendingYearChunks.push({
 						type: "set",
 						ref: doc(db, "users", uidStr, "chunks", chunkId),
 						path: `users/${uidStr}/chunks/${chunkId}`,
@@ -85956,24 +86205,14 @@ async function pushAccountingStateToCloud(user, meta, activeYear, cfg, years, fo
 							chunkIndex: idx,
 							items,
 							clientId: MY_CLIENT_ID,
-							createdAt: chunkCreated,
+							createdAt: serverTimestamp(),
 							updatedAt: serverTimestamp()
 						}
 					});
+					nextExistingChunks.add(chunkId);
 				}
 				nextChunkSigs[chunkId] = cSig;
 			});
-			const prevCount = oldCounts[bucket] || 0;
-			for (let i = slices.length; i < prevCount; i++) {
-				const chunkId = `${yearId}_${bucket}_${i}`;
-				pendingYearChunks.push({
-					type: "delete",
-					ref: doc(db, "users", uidStr, "chunks", chunkId),
-					path: `users/${uidStr}/chunks/${chunkId}`
-				});
-				delete nextChunkSigs[chunkId];
-				delete meta.chunkCreatedAt[chunkId];
-			}
 		}
 		const yearSig = JSON.stringify({
 			up: cleanUp,
@@ -85983,41 +86222,89 @@ async function pushAccountingStateToCloud(user, meta, activeYear, cfg, years, fo
 			chunkCounts: counts
 		});
 		if (forceFull || !yearExists || yearSig !== meta.lastYearSigs[yearId]) {
-			const yCreated = yearExists && meta.yearCreatedAt[yearId] ? meta.yearCreatedAt[yearId] : serverTimestamp();
-			priorityOps.push({
-				type: "set",
+			if (yearExists) priorityOps.push({
+				type: "update",
 				ref: doc(db, "users", uidStr, "years", yearId),
 				path: `users/${uidStr}/years/${yearId}`,
 				data: {
-					ownerId: uidStr,
-					year: Number(yearId),
 					up: cleanUp,
 					vpddOpening: cleanVpdd,
 					tkOpening: cleanTk,
 					nkNotes: cleanNotes,
 					chunkCounts: counts,
 					clientId: MY_CLIENT_ID,
-					createdAt: yCreated,
 					updatedAt: serverTimestamp()
 				}
 			});
+			else {
+				hasParentCreate = true;
+				priorityOps.push({
+					type: "set",
+					ref: doc(db, "users", uidStr, "years", yearId),
+					path: `users/${uidStr}/years/${yearId}`,
+					data: {
+						ownerId: uidStr,
+						year: Number(yearId),
+						up: cleanUp,
+						vpddOpening: cleanVpdd,
+						tkOpening: cleanTk,
+						nkNotes: cleanNotes,
+						chunkCounts: counts,
+						clientId: MY_CLIENT_ID,
+						createdAt: serverTimestamp(),
+						updatedAt: serverTimestamp()
+					}
+				});
+			}
+			nextExistingYears.add(yearId);
 		}
 		chunkOps.push(...pendingYearChunks);
 		nextYearSigs[yearId] = yearSig;
 		nextChunkCounts[yearId] = counts;
 	}
+	for (const oldChunkId of meta.existingChunkIds) if (!desiredChunkIds.has(oldChunkId)) {
+		chunkOps.push({
+			type: "delete",
+			ref: doc(db, "users", uidStr, "chunks", oldChunkId),
+			path: `users/${uidStr}/chunks/${oldChunkId}`
+		});
+		delete nextChunkSigs[oldChunkId];
+		nextExistingChunks.delete(oldChunkId);
+	}
+	for (const oldYearId of meta.existingYearIds) if (!activeSet.has(oldYearId)) {
+		chunkOps.push({
+			type: "delete",
+			ref: doc(db, "users", uidStr, "years", oldYearId),
+			path: `users/${uidStr}/years/${oldYearId}`
+		});
+		delete nextYearSigs[oldYearId];
+		delete nextChunkCounts[oldYearId];
+		nextExistingYears.delete(oldYearId);
+	}
 	const allOps = [...priorityOps, ...chunkOps];
 	if (allOps.length === 0) return { wroteOps: 0 };
-	if (allOps.length > MAX_BATCH_OPS && priorityOps.length > 0) {
+	if ((splitOpsIntoBatches(allOps).length > 1 || hasParentCreate) && priorityOps.length > 0 && chunkOps.length > 0) {
 		await flushOpsInBatches(priorityOps);
 		await flushOpsInBatches(chunkOps);
 	} else await flushOpsInBatches(allOps);
 	meta.workspaceExists = true;
+	meta.existingYearIds = nextExistingYears;
+	meta.existingChunkIds = nextExistingChunks;
 	meta.lastWorkspaceSig = wsSig;
 	meta.lastYearSigs = nextYearSigs;
 	meta.lastChunkSigs = nextChunkSigs;
 	meta.yearChunkCounts = nextChunkCounts;
 	return { wroteOps: allOps.length };
+}
+async function pushAccountingStateToCloud(user, meta, activeYear, cfg, years, forceFull = false) {
+	try {
+		return await runPushAttempt(user, meta, activeYear, cfg, years, forceFull);
+	} catch (err) {
+		meta.serverSynced = false;
+		const rawMsg = err instanceof Error ? err.message : String(err);
+		if (!forceFull && (rawMsg.includes("not-found") || rawMsg.includes("NOT_FOUND") || rawMsg.includes("No document to update") || rawMsg.includes("Missing or insufficient permissions") || rawMsg.includes("PERMISSION_DENIED"))) return await runPushAttempt(user, meta, activeYear, cfg, years, true);
+		throw err;
+	}
 }
 // src/store/useAccountingStore.ts
 var CLOUD_UID_KEY = "so_ketoan_cloud_uid";
@@ -86159,9 +86446,15 @@ function useAccountingStore() {
 	const [cloudLastSyncedAt, setCloudLastSyncedAt] = (0, import_react.useState)(null);
 	const [cloudError, setCloudError] = (0, import_react.useState)("");
 	const [cloudConflict, setCloudConflict] = (0, import_react.useState)(null);
+	const [cloudReconnectSeq, setCloudReconnectSeq] = (0, import_react.useState)(0);
 	const cloudMetaRef = (0, import_react.useRef)(createEmptyCloudMeta());
 	const cloudHydratedRef = (0, import_react.useRef)(false);
 	const suppressNextPushRef = (0, import_react.useRef)(false);
+	const prevAutoPushDataRef = (0, import_react.useRef)({
+		curY,
+		CFG,
+		years
+	});
 	const syncTimerRef = (0, import_react.useRef)(null);
 	const pushInFlightRef = (0, import_react.useRef)(false);
 	const pushQueuedRef = (0, import_react.useRef)(false);
@@ -86175,6 +86468,22 @@ function useAccountingStore() {
 		CFG,
 		years
 	};
+	const formatCloudErrorMessage = (0, import_react.useCallback)((err) => {
+		const raw = err instanceof Error ? err.message : String(err || "");
+		let inner = raw;
+		let opPath = "";
+		try {
+			const parsed = JSON.parse(raw);
+			if (parsed?.error) inner = parsed.error;
+			if (parsed?.path) opPath = parsed.path;
+		} catch {}
+		if (inner.includes("Quota exceeded for quota metric 'Free daily read units per project")) return "Firebase đã hết hạn mức đọc miễn phí hôm nay (sẽ tự đặt lại vào ngày mai). Dữ liệu vẫn được lưu an toàn trên trình duyệt.";
+		if (inner.includes("Quota exceeded") || inner.includes("resource-exhausted")) return "Firebase đã vượt hạn mức sử dụng hôm nay (Quota exceeded). Dữ liệu vẫn lưu an toàn trên trình duyệt.";
+		if (inner.includes("Request payload size exceeds") || inner.includes("exceeds the maximum allowed size")) return "Gói dữ liệu vượt quá giới hạn kích thước của Firebase. Vui lòng cập nhật phiên bản mới (Tải HTML mới) và thử đồng bộ lại.";
+		if (inner.includes("Missing or insufficient permissions") || inner.includes("permission-denied") || inner.includes("PERMISSION_DENIED")) return `Firebase từ chối quyền ghi/đọc${opPath ? ` (${opPath})` : ""}. Vui lòng đăng xuất rồi đăng nhập lại Google hoặc nhấn Thử đồng bộ lại.`;
+		if (inner.includes("the client is offline") || inner.includes("unavailable") || inner.includes("Failed to fetch") || inner.includes("network")) return "Không kết nối được tới máy chủ Firebase (mạng gián đoạn hoặc bị chặn). Dữ liệu vẫn lưu an toàn trên máy.";
+		return `Lỗi đồng bộ Firebase: ${inner || "Không xác định"}. Dữ liệu vẫn lưu an toàn trên trình duyệt.`;
+	}, []);
 	(0, import_react.useEffect)(() => {
 		document.documentElement.classList.toggle("dark", dark);
 		try {
@@ -86723,10 +87032,10 @@ function useAccountingStore() {
 			setCloudLastSyncedAt(/* @__PURE__ */ new Date());
 			setCloudStatus("synced");
 		} catch (err) {
-			const msg = err instanceof Error ? err.message : "Lỗi đồng bộ dữ liệu lên Firebase.";
-			setCloudError(msg);
+			const friendly = formatCloudErrorMessage(err);
+			setCloudError(friendly);
 			setCloudStatus("error");
-			setStatus("Không thể đồng bộ lên Firebase. Dữ liệu vẫn được lưu an toàn trên trình duyệt.", true);
+			setStatus(friendly, true);
 		} finally {
 			pushInFlightRef.current = false;
 			if (pushQueuedRef.current) {
@@ -86734,7 +87043,11 @@ function useAccountingStore() {
 				performPush(false, user);
 			}
 		}
-	}, [cloudUser, setStatus]);
+	}, [
+		cloudUser,
+		setStatus,
+		formatCloudErrorMessage
+	]);
 	const applyCloudSnapshot = (0, import_react.useCallback)((snapshot, notifyRemote = false) => {
 		suppressNextPushRef.current = true;
 		const nextYears = {};
@@ -86774,6 +87087,13 @@ function useAccountingStore() {
 	}, []);
 	(0, import_react.useEffect)(() => {
 		if (!authReady || !cloudUser) return;
+		if (!cloudUser.emailVerified) {
+			const msg = "Tài khoản Google chưa xác minh email nên Firestore từ chối đồng bộ. Vui lòng dùng tài khoản Gmail đã xác minh.";
+			setCloudError(msg);
+			setCloudStatus("error");
+			setStatus(msg, true);
+			return;
+		}
 		cloudHydratedRef.current = false;
 		cloudMetaRef.current = createEmptyCloudMeta();
 		setCloudStatus("connecting");
@@ -86796,8 +87116,7 @@ function useAccountingStore() {
 					try {
 						localStorage.setItem(CLOUD_UID_KEY, cloudUser.uid);
 					} catch {}
-					if (localHas) performPush(true, cloudUser);
-					else performPush(true, cloudUser);
+					performPush(true, cloudUser);
 					return;
 				}
 				if (!localHas || prevUid === cloudUser.uid && !isDirty) {
@@ -86809,7 +87128,7 @@ function useAccountingStore() {
 					return;
 				}
 				const cloudSigCheck = createEmptyCloudMeta();
-				primeCloudMetaSignatures(cloudSigCheck, snapshot.activeYear, snapshot.cfg, snapshot.years);
+				primeCloudMetaSignatures(cloudSigCheck, curState.curY, snapshot.cfg, snapshot.years);
 				const localSigCheck = createEmptyCloudMeta();
 				primeCloudMetaSignatures(localSigCheck, curState.curY, curState.CFG, curState.years);
 				if (cloudSigCheck.lastWorkspaceSig === localSigCheck.lastWorkspaceSig && JSON.stringify(cloudSigCheck.lastYearSigs) === JSON.stringify(localSigCheck.lastYearSigs) && JSON.stringify(cloudSigCheck.lastChunkSigs) === JSON.stringify(localSigCheck.lastChunkSigs)) {
@@ -86839,9 +87158,10 @@ function useAccountingStore() {
 			}
 			applyCloudSnapshot(snapshot, true);
 		}, (err) => {
-			const msg = err instanceof Error ? err.message : "Lỗi kết nối Firestore.";
-			setCloudError(msg);
+			const friendly = formatCloudErrorMessage(err);
+			setCloudError(friendly);
 			setCloudStatus("error");
+			setStatus(friendly, true);
 		});
 		return () => {
 			unsub();
@@ -86849,10 +87169,21 @@ function useAccountingStore() {
 	}, [
 		authReady,
 		cloudUser,
+		cloudReconnectSeq,
 		applyCloudSnapshot,
-		performPush
+		performPush,
+		formatCloudErrorMessage,
+		setStatus
 	]);
 	(0, import_react.useEffect)(() => {
+		const prevData = prevAutoPushDataRef.current;
+		const dataChanged = prevData.curY !== curY || prevData.CFG !== CFG || prevData.years !== years;
+		prevAutoPushDataRef.current = {
+			curY,
+			CFG,
+			years
+		};
+		if (!dataChanged) return;
 		if (suppressNextPushRef.current) {
 			suppressNextPushRef.current = false;
 			return;
@@ -86943,8 +87274,21 @@ function useAccountingStore() {
 				await signInWithPopup(auth, googleProvider);
 				setStatus("Đã đăng nhập tài khoản Google — đang kết nối đồng bộ Firebase.");
 			} catch (err) {
-				if ((err?.code || "") === "auth/popup-closed-by-user") return;
-				setStatus("Không thể đăng nhập Google. Vui lòng cho phép cửa sổ bật lên (popup) và thử lại.", true);
+				const code = err?.code || "";
+				if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return;
+				if (code === "auth/popup-blocked") {
+					setStatus("Trình duyệt đang chặn cửa sổ đăng nhập Google (popup). Vui lòng cho phép popup cho trang web này rồi nhấn Đồng bộ Firebase lại.", true);
+					return;
+				}
+				if (code === "auth/unauthorized-domain") {
+					setStatus(`Tên miền ${window.location.hostname} chưa được cấp phép đăng nhập trong Firebase Auth (auth/unauthorized-domain).`, true);
+					return;
+				}
+				if (code === "auth/network-request-failed") {
+					setStatus("Không kết nối được mạng để đăng nhập Google. Vui lòng kiểm tra kết nối và thử lại.", true);
+					return;
+				}
+				setStatus(`Không thể đăng nhập Google (${code || "lỗi kết nối"}). Vui lòng cho phép popup và thử lại.`, true);
 			}
 		}, [setStatus]),
 		signOutCloud: (0, import_react.useCallback)(async () => {
@@ -86964,10 +87308,13 @@ function useAccountingStore() {
 		}, [setStatus]),
 		syncNowToCloud: (0, import_react.useCallback)(() => {
 			if (!cloudUser) return;
-			if (!cloudHydratedRef.current) return;
 			if (syncTimerRef.current != null) {
 				window.clearTimeout(syncTimerRef.current);
 				syncTimerRef.current = null;
+			}
+			if (!cloudHydratedRef.current) {
+				setCloudReconnectSeq((s) => s + 1);
+				return;
 			}
 			performPush(true, cloudUser);
 		}, [cloudUser, performPush]),
@@ -89600,7 +89947,7 @@ var GeneralJournalView = ({ curY, CFG, nkRows, pullKhoToNk, whReconcile, onToggl
 	});
 };
 // src/components/HeaderBar.tsx
-var HeaderBar = ({ curY, up, showSampleBtn, dark, cloudUser, cloudStatus, cloudLastSyncedAt, onChangeYear, onChangeUp, onLoadSample, onExportAllExcel, onDownloadHtml, onExportYearJson, onExportAllJson, onImportJson, onRequestClearYear, onToggleDark, onSignInCloud, onSignOutCloud, onSyncNow }) => {
+var HeaderBar = ({ curY, up, showSampleBtn, dark, cloudUser, cloudStatus, cloudLastSyncedAt, cloudError, onChangeYear, onChangeUp, onLoadSample, onExportAllExcel, onDownloadHtml, onExportYearJson, onExportAllJson, onImportJson, onRequestClearYear, onToggleDark, onSignInCloud, onSignOutCloud, onSyncNow }) => {
 	const fileRef = (0, import_react.useRef)(null);
 	const syncedTimeLabel = cloudLastSyncedAt ? cloudLastSyncedAt.toLocaleTimeString("vi-VN", {
 		hour: "2-digit",
@@ -89646,12 +89993,12 @@ var HeaderBar = ({ curY, up, showSampleBtn, dark, cloudUser, cloudStatus, cloudL
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						onClick: onSyncNow,
-						disabled: cloudStatus === "syncing" || cloudStatus === "connecting",
-						title: cloudUser.email ? `Tài khoản: ${cloudUser.email} — Nhấn để đồng bộ ngay lên Firebase` : "Nhấn để đồng bộ ngay lên Firebase",
+						disabled: cloudStatus === "syncing",
+						title: cloudStatus === "error" && cloudError ? cloudError : cloudUser.email ? `Tài khoản: ${cloudUser.email} — Nhấn để đồng bộ ngay lên Firebase` : "Nhấn để đồng bộ ngay lên Firebase",
 						className: "inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-sky-900 dark:text-sky-100 hover:bg-sky-100/80 dark:hover:bg-sky-900/40 disabled:opacity-75",
 						children: [cloudStatus === "syncing" || cloudStatus === "connecting" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshCw, { className: "h-3.5 w-3.5 animate-spin text-sky-600 dark:text-sky-400" }) : cloudStatus === "error" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CloudOff, { className: "h-3.5 w-3.5 text-rose-600 dark:text-rose-400" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Cloud, { className: "h-3.5 w-3.5 text-teal-700 dark:text-teal-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "max-w-[145px] truncate",
-							children: cloudStatus === "syncing" ? "Đang đồng bộ..." : cloudStatus === "connecting" ? "Đang kết nối..." : cloudStatus === "error" ? "Thử đồng bộ lại" : syncedTimeLabel ? `Firebase (${syncedTimeLabel})` : cloudUser.email || "Firebase"
+							children: cloudStatus === "syncing" ? "Đang đồng bộ..." : cloudStatus === "connecting" ? "Đang kết nối..." : cloudStatus === "conflict" ? "Chọn nguồn đồng bộ" : cloudStatus === "error" ? "Thử đồng bộ lại" : syncedTimeLabel ? `Firebase (${syncedTimeLabel})` : cloudUser.email || "Firebase"
 						})]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -89671,7 +90018,7 @@ var HeaderBar = ({ curY, up, showSampleBtn, dark, cloudUser, cloudStatus, cloudL
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					onClick: onExportAllExcel,
-					title: "Xuất toàn bộ sổ kế toán (10 sheet Excel)",
+					title: "Xuất toàn bộ sổ kế toán & 4 bộ BCTC ra Excel",
 					className: "inline-flex h-8 items-center gap-1.5 rounded bg-emerald-700 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileSpreadsheet, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Xuất toàn bộ Excel" })]
 				}),
@@ -94491,7 +94838,7 @@ var WarehouseLinesView = ({ isVpdd, curY, C, linesSrc, P, initialSearch = "", on
 };
 // src/App.tsx
 function App() {
-	const { curY, CFG, years, currentData, pullKhoToNk, C, vpProds, vpLines, CVp, nkRows, notice, dark, hasAny, cloudUser, cloudStatus, cloudLastSyncedAt, cloudConflict, setDark, setStatus, switchYear, setUpToMonth, updateConfig, togglePullKhoToNk, setBctcLineRule, resetBctcLineRule, clearBctcPrefs, updateCurrentYear, runCosting, syncWarehouseOpeningToCdsps, copyKhoVouchersToManualNk, loadSampleData, clearCurrentYear, relocateOtherYears, exportYearJson, exportAllJson, parseJsonBackup, applyJsonBackup, signInWithGoogle, signOutCloud, syncNowToCloud, resolveCloudConflict } = useAccountingStore();
+	const { curY, CFG, years, currentData, pullKhoToNk, C, vpProds, vpLines, CVp, nkRows, notice, dark, hasAny, cloudUser, cloudStatus, cloudLastSyncedAt, cloudError, cloudConflict, setDark, setStatus, switchYear, setUpToMonth, updateConfig, togglePullKhoToNk, setBctcLineRule, resetBctcLineRule, clearBctcPrefs, updateCurrentYear, runCosting, syncWarehouseOpeningToCdsps, copyKhoVouchersToManualNk, loadSampleData, clearCurrentYear, relocateOtherYears, exportYearJson, exportAllJson, parseJsonBackup, applyJsonBackup, signInWithGoogle, signOutCloud, syncNowToCloud, resolveCloudConflict } = useAccountingStore();
 	const [tab, setTab] = (0, import_react.useState)("nk");
 	const [ctJumpQuery, setCtJumpQuery] = (0, import_react.useState)("");
 	const [vpddJumpQuery, setVpddJumpQuery] = (0, import_react.useState)("");
@@ -95529,6 +95876,7 @@ function App() {
 				cloudUser,
 				cloudStatus,
 				cloudLastSyncedAt,
+				cloudError,
 				onChangeYear: (y) => switchYear(y),
 				onChangeUp: setUpToMonth,
 				onLoadSample: loadSampleData,
